@@ -1,0 +1,374 @@
+# docker-compose.yml
+# Orchestrates Frontend, API Gateways, and Microservices Architecture
+
+version: '3.9'
+
+services:
+  # ============================================
+  # DATABASE SERVICES
+  # ============================================
+
+  mongodb:
+    image: mongo:7.0-alpine
+    container_name: thsport-mongodb
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: thsport
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-password}
+    volumes:
+      - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
+    networks:
+      - thsport-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================
+  # API GATEWAYS
+  # ============================================
+
+  # Customer API Gateway (Customer BFF)
+  api-gateway:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: thsport-api-gateway
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 3000
+      MONGO_URI: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-password}@mongodb:27017/thsport?authSource=admin
+      LOG_LEVEL: info
+      CORS_ORIGIN: http://frontend:5173,http://localhost:5173
+      IDENTITY_SERVICE_URL: http://identity-service:3001
+      CATALOG_SERVICE_URL: http://catalog-service:3002
+      CART_SERVICE_URL: http://cart-service:3003
+      ORDER_SERVICE_URL: http://order-service:3004
+      INVENTORY_SERVICE_URL: http://inventory-service:3005
+      MARKETING_SERVICE_URL: http://marketing-service:3006
+      FEEDBACK_SERVICE_URL: http://feedback-service:3007
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - thsport-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    volumes:
+      - ./Backend:/app
+      - /app/node_modules
+    working_dir: /app/gateways/customer-gateway
+    command: node server.js
+
+  # Admin BFF (Backend For Frontend)
+  admin-bff:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: thsport-admin-bff
+    ports:
+      - "3100:3100"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 3100
+      MONGO_URI: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-password}@mongodb:27017/thsport?authSource=admin
+      LOG_LEVEL: info
+      CORS_ORIGIN: http://frontend:5173,http://localhost:5173
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - thsport-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3100/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    volumes:
+      - ./Backend:/app
+      - /app/node_modules
+
+  # ============================================
+  # MICROSERVICES
+  # ============================================
+
+  # 1. Identity Service (Auth + Users)
+  identity-service:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: thsport-identity-service
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      IDENTITY_SERVICE_PORT: 3001
+      SERVICE_NAME: identity-service
+      MONGO_URI: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-password}@mongodb:27017/thsport?authSource=admin
+      JWT_SECRET: ${JWT_SECRET:-your-secret-key-change-in-production}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - thsport-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    volumes:
+      - ./Backend:/app
+      - /app/node_modules
+    working_dir: /app/microservices/identity-service
+    command: node server.js
+
+  # 2. Catalog Service (Products, Categories, Brands)
+  catalog-service:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: thsport-catalog-service
+    ports:
+      - "3002:3002"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      CATALOG_SERVICE_PORT: 3002
+      SERVICE_NAME: catalog-service
+      MONGO_URI: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-password}@mongodb:27017/thsport?authSource=admin
+      JWT_SECRET: ${JWT_SECRET:-your-secret-key-change-in-production}
+      LOG_LEVEL: info
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - thsport-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    volumes:
+      - ./Backend:/app
+      - /app/node_modules
+    working_dir: /app/microservices/catalog-service
+    command: node server.js
+
+  # 3. Cart Service (Shopping Cart + Wishlist)
+  cart-service:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: thsport-cart-service
+    ports:
+      - "3003:3003"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      CART_SERVICE_PORT: 3003
+      SERVICE_NAME: cart-service
+      MONGO_URI: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-password}@mongodb:27017/thsport?authSource=admin
+      JWT_SECRET: ${JWT_SECRET:-your-secret-key-change-in-production}
+      LOG_LEVEL: info
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - thsport-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3003/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    volumes:
+      - ./Backend:/app
+      - /app/node_modules
+    working_dir: /app/microservices/cart-service
+    command: node server.js
+
+  # 4. Order Service
+  order-service:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: thsport-order-service
+    ports:
+      - "3004:3004"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      ORDER_SERVICE_PORT: 3004
+      SERVICE_NAME: order-service
+      MONGO_URI: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-password}@mongodb:27017/thsport?authSource=admin
+      JWT_SECRET: ${JWT_SECRET:-your-secret-key-change-in-production}
+      LOG_LEVEL: info
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - thsport-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3004/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    volumes:
+      - ./Backend:/app
+      - /app/node_modules
+    working_dir: /app/microservices/order-service
+    command: node server.js
+
+  # 5. Inventory Service
+  inventory-service:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: thsport-inventory-service
+    ports:
+      - "3005:3005"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      INVENTORY_SERVICE_PORT: 3005
+      SERVICE_NAME: inventory-service
+      MONGO_URI: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-password}@mongodb:27017/thsport?authSource=admin
+      JWT_SECRET: ${JWT_SECRET:-your-secret-key-change-in-production}
+      LOG_LEVEL: info
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - thsport-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3005/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    volumes:
+      - ./Backend:/app
+      - /app/node_modules
+    working_dir: /app/microservices/inventory-service
+    command: node server.js
+
+  # 6. Marketing Service (Promotions + News)
+  marketing-service:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: thsport-marketing-service
+    ports:
+      - "3006:3006"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      MARKETING_SERVICE_PORT: 3006
+      SERVICE_NAME: marketing-service
+      MONGO_URI: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-password}@mongodb:27017/thsport?authSource=admin
+      JWT_SECRET: ${JWT_SECRET:-your-secret-key-change-in-production}
+      LOG_LEVEL: info
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - thsport-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3006/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    volumes:
+      - ./Backend:/app
+      - /app/node_modules
+    working_dir: /app/microservices/marketing-service
+    command: node server.js
+
+  # 7. Feedback Service (Reviews & Ratings)
+  feedback-service:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: thsport-feedback-service
+    ports:
+      - "3007:3007"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      FEEDBACK_SERVICE_PORT: 3007
+      SERVICE_NAME: feedback-service
+      MONGO_URI: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-password}@mongodb:27017/thsport?authSource=admin
+      JWT_SECRET: ${JWT_SECRET:-your-secret-key-change-in-production}
+      LOG_LEVEL: info
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - thsport-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3007/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    volumes:
+      - ./Backend:/app
+      - /app/node_modules
+    working_dir: /app/microservices/feedback-service
+    command: node server.js
+
+  # ============================================
+  # FRONTEND
+  # ============================================
+
+  frontend:
+    build:
+      context: ./Frontend
+      dockerfile: Dockerfile
+    container_name: thsport-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_BASE_URL: http://localhost:3000
+      VITE_NODE_ENV: development
+    depends_on:
+      - api-gateway
+    networks:
+      - thsport-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:5173"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    volumes:
+      - ./Frontend:/app
+      - /app/node_modules
+
+# ============================================
+# VOLUMES
+# ============================================
+
+volumes:
+  mongodb_data:
+    driver: local
+  mongodb_config:
+    driver: local
+
+# ============================================
+# NETWORKS
+# ============================================
+
+networks:
+  thsport-network:
+    driver: bridge

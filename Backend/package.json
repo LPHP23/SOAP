@@ -4,9 +4,18 @@
   "description": "TH Sport E-commerce Backend API",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "nodemon server.js",
-    "seed": "node seed.js",
+    "start": "node gateways/customer-gateway/server.js",
+    "dev": "nodemon gateways/customer-gateway/server.js",
+    "dev:gateway": "nodemon gateways/customer-gateway/server.js",
+    "dev:identity": "nodemon microservices/identity-service/server.js",
+    "dev:catalog": "nodemon microservices/catalog-service/server.js",
+    "dev:cart": "nodemon microservices/cart-service/server.js",
+    "dev:order": "nodemon microservices/order-service/server.js",
+    "dev:inventory": "nodemon microservices/inventory-service/server.js",
+    "dev:marketing": "nodemon microservices/marketing-service/server.js",
+    "dev:feedback": "nodemon microservices/feedback-service/server.js",
+    "dev:all": "concurrently \"npm run dev:gateway\" \"npm run dev:identity\" \"npm run dev:catalog\" \"npm run dev:cart\" \"npm run dev:order\" \"npm run dev:inventory\" \"npm run dev:marketing\" \"npm run dev:feedback\"",
+    "seed": "node scripts/migrate-database.js",
     "lint": "echo 'Linting not configured yet'",
     "test": "echo 'Tests not configured yet'"
   },
@@ -26,15 +35,18 @@
     "csv-parser": "^3.2.0",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
+    "http-proxy-middleware": "^2.0.6",
     "joi": "^17.13.3",
     "jsonwebtoken": "^9.0.1",
     "mongoose": "^7.5.0",
+    "morgan": "^1.10.1",
     "ms": "^2.1.3",
     "swagger-ui-express": "^4.6.3",
     "winston": "^3.19.0",
     "winston-daily-rotate-file": "^5.0.0"
   },
   "devDependencies": {
+    "concurrently": "^8.2.1",
     "nodemon": "^3.0.1"
   },
   "engines": {
